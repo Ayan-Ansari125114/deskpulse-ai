@@ -1,7 +1,6 @@
 "use client";
 
 import { useEffect, useState } from "react";
-import { useChat } from "@ai-sdk/react";
 import { Bot, Send, Search, Plus } from "lucide-react";
 import {
   ResponsiveContainer,
@@ -25,6 +24,12 @@ const CHART_DATA = [
   { day: "Sun", tickets: 12 },
 ];
 
+type ChatMessage = {
+  id: string;
+  role: "user" | "assistant";
+  content: string;
+};
+
 export default function DashboardPage() {
   const [tickets, setTickets] = useState<Ticket[]>([]);
   const [loading, setLoading] = useState(true);
@@ -39,8 +44,10 @@ export default function DashboardPage() {
   const [priority, setPriority] = useState<"Low" | "Medium" | "High">("Medium");
   const [formMsg, setFormMsg] = useState<string | null>(null);
 
-  const { messages, input, handleInputChange, handleSubmit, isLoading: aiLoading, error: aiError } =
-    useChat({ api: "/api/ai/chat" });
+  const [messages, setMessages] = useState<ChatMessage[]>([]);
+  const [aiInput, setAiInput] = useState("");
+  const [aiLoading, setAiLoading] = useState(false);
+  const [aiError, setAiError] = useState<string | null>(null);
 
   async function fetchTickets() {
     setLoading(true);
@@ -82,6 +89,41 @@ export default function DashboardPage() {
     setFormMsg("Ticket created successfully.");
     setPage(1);
     fetchTickets();
+  }
+
+  async function handleAiSubmit(e: React.FormEvent) {
+    e.preventDefault();
+    const prompt = aiInput.trim();
+    if (!prompt || aiLoading) return;
+
+    setAiError(null);
+    const userMsg: ChatMessage = {
+      id: Date.now().toString(),
+      role: "user",
+      content: prompt,
+    };
+    setMessages((prev) => [...prev, userMsg]);
+    setAiInput("");
+    setAiLoading(true);
+
+    try {
+      const res = await fetch("/api/ai/chat", {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({ prompt }),
+      });
+      const data = await res.json();
+      if (!res.ok) throw new Error(data.error || "AI request failed");
+
+      setMessages((prev) => [
+        ...prev,
+        { id: `${Date.now()}-ai`, role: "assistant", content: data.reply },
+      ]);
+    } catch {
+      setAiError("Error contacting AI API. Check your API key in Vercel.");
+    } finally {
+      setAiLoading(false);
+    }
   }
 
   return (
@@ -138,20 +180,19 @@ export default function DashboardPage() {
                   className={`rounded-lg p-2 ${
                     m.role === "user"
                       ? "ml-6 bg-indigo-600 text-white"
-                      : "mr-6 bg-white border border-slate-200 text-slate-800"
+                      : "mr-6 border border-slate-200 bg-white text-slate-800"
                   }`}
                 >
                   {m.content}
                 </div>
               ))}
-              {aiError && (
-                <p className="text-xs text-red-600">Error contacting AI API. Check your API key.</p>
-              )}
+              {aiLoading && <p className="text-xs text-slate-500">Thinking...</p>}
+              {aiError && <p className="text-xs text-red-600">{aiError}</p>}
             </div>
-            <form onSubmit={handleSubmit} className="flex gap-2">
+            <form onSubmit={handleAiSubmit} className="flex gap-2">
               <input
-                value={input}
-                onChange={handleInputChange}
+                value={aiInput}
+                onChange={(e) => setAiInput(e.target.value)}
                 placeholder="Ask AI to draft a reply..."
                 aria-label="AI prompt"
                 className="flex-1 rounded-lg border border-slate-300 px-3 py-2 text-sm focus:border-indigo-500 focus:outline-none"
@@ -182,7 +223,7 @@ export default function DashboardPage() {
                   }}
                   placeholder="Search tickets..."
                   aria-label="Search tickets"
-                  className="rounded-lg border border-slate-300 pl-8 pr-3 py-1.5 text-sm"
+                  className="rounded-lg border border-slate-300 py-1.5 pl-8 pr-3 text-sm"
                 />
               </div>
               <select
