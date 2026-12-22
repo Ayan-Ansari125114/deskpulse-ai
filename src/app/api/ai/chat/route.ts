@@ -1,4 +1,4 @@
-import { google } from "@ai-sdk/google";
+﻿import { google } from "@ai-sdk/google";
 import { generateText } from "ai";
 import { NextResponse } from "next/server";
 
@@ -11,7 +11,7 @@ export async function POST(req: Request) {
     }
 
     const { text } = await generateText({
-      model: google("gemini-2.5-flash"),
+      model: google("gemini-3.5-flash-lite"),
       system:
         "You are DeskPulse AI, a concise customer support SaaS copilot. Help support agents draft empathetic replies, summarize ticket trends, and suggest troubleshooting steps.",
       prompt,
